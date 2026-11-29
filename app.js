@@ -124,7 +124,8 @@
       workSize: 'md', // 'sm' | 'md' | 'lg'
       printMode: 'student', // 'student' | 'teacher'
       includeInsight: false,
-      batches: ['課本原型題', '奧數天梯', '段考真題'],
+      batch: 'ALL', // 'ALL' | '課本原型題' | '奧數天梯' | '純腦力體操' | '段考真題'
+      band: 'ALL',  // 'ALL' | 'basic' | 'standard' | 'challenge'
     },
     printSelectionIds: null, // 保存當前預覽卷題目順序，切換學生卷／家長詳解卷時保持同一份題目
   };
@@ -2268,6 +2269,8 @@
     if (printErrorsBtn) {
       printErrorsBtn.addEventListener('click', () => {
         state.printConfig.unitIds = ['ERROR_BOOK'];
+        state.printConfig.batch = 'ALL';
+        state.printConfig.band = 'ALL';
         state.printConfig.count = Math.max(1, state.errorBook.length);
         renderPrintSetupView();
       });
@@ -2291,27 +2294,87 @@
     });
   }
 
-  // 取得當前 A4 出卷設定下符合所有條件（單元/錯題本 + 題型分類）的可用題目池
-  function getPrintPool() {
+  const PRINT_BATCH_DEFS = [
+    { id: 'ALL', label: '全部題型' },
+    { id: '課本原型題', label: '📖 課本原型' },
+    { id: '奧數天梯', label: '🪜 奧數天梯' },
+    { id: '純腦力體操', label: '🧠 腦力體操' },
+    { id: '段考真題', label: '🏆 段考真題' },
+  ];
+
+  const PRINT_BAND_DEFS = [
+    { id: 'ALL', label: '全部難度' },
+    { id: 'basic', label: '★ 基礎 (L1~L3)' },
+    { id: 'standard', label: '★★ 標準 (L4~L6)' },
+    { id: 'challenge', label: '★★★ 挑戰 (L7~L10)' },
+  ];
+
+  function getPrintBand(q) {
+    if (window.MathArena && typeof window.MathArena.getDifficultyBand === 'function') {
+      return window.MathArena.getDifficultyBand(q);
+    }
+    const lv = Number((q && (q.level || q.stars)) || 1);
+    if (lv <= 3) return 'basic';
+    if (lv <= 6) return 'standard';
+    return 'challenge';
+  }
+
+  // 計算當前 A4 出卷設定下的 3 層級聯題數與可用題目池（單元/錯題本 -> 題型 -> 難度）
+  function getPrintCascadeData() {
     const hasErrorBook = state.printConfig.unitIds.includes('ERROR_BOOK');
     const normalUnitIds = state.printConfig.unitIds.filter(id => id !== 'ERROR_BOOK');
     const matchAnyUnit = (q) => normalUnitIds.some(uId => (window.MathArena && window.MathArena.matchesUnitFilter)
       ? window.MathArena.matchesUnitFilter(q, uId)
       : q.unitId === uId);
-    let pool = [];
+
+    let basePool = [];
     if (hasErrorBook) {
       const errPool = QUESTION_BANK.filter(q => state.errorBook.includes(q.id));
-      pool = (normalUnitIds.length > 0) ? errPool.filter(matchAnyUnit) : errPool;
+      basePool = (normalUnitIds.length > 0) ? errPool.filter(matchAnyUnit) : errPool;
     } else {
-      pool = QUESTION_BANK.filter(matchAnyUnit);
+      basePool = QUESTION_BANK.filter(matchAnyUnit);
     }
 
-    const pBatches = state.printConfig.batches || ['課本原型題', '奧數天梯', '段考真題'];
-    let filteredPool = pool.filter(q => pBatches.includes(q.batch || '課本原型題'));
-    if (filteredPool.length === 0 && pool.length > 0) {
-      filteredPool = pool;
+    const batchCounts = { ALL: basePool.length };
+    PRINT_BATCH_DEFS.forEach(b => {
+      if (b.id !== 'ALL') {
+        batchCounts[b.id] = basePool.filter(q => (q.batch || '課本原型題') === b.id).length;
+      }
+    });
+
+    let activeBatch = state.printConfig.batch || 'ALL';
+    if (!PRINT_BATCH_DEFS.some(b => b.id === activeBatch) || (activeBatch !== 'ALL' && (batchCounts[activeBatch] || 0) === 0)) {
+      activeBatch = 'ALL';
     }
-    return filteredPool;
+    state.printConfig.batch = activeBatch;
+
+    const batchPool = activeBatch === 'ALL'
+      ? basePool
+      : basePool.filter(q => (q.batch || '課本原型題') === activeBatch);
+
+    const bandCounts = { ALL: batchPool.length };
+    PRINT_BAND_DEFS.forEach(bd => {
+      if (bd.id !== 'ALL') {
+        bandCounts[bd.id] = batchPool.filter(q => getPrintBand(q) === bd.id).length;
+      }
+    });
+
+    let activeBand = state.printConfig.band || 'ALL';
+    if (!PRINT_BAND_DEFS.some(bd => bd.id === activeBand) || (activeBand !== 'ALL' && (bandCounts[activeBand] || 0) === 0)) {
+      activeBand = 'ALL';
+    }
+    state.printConfig.band = activeBand;
+
+    const pool = activeBand === 'ALL'
+      ? batchPool
+      : batchPool.filter(q => getPrintBand(q) === activeBand);
+
+    return { basePool, batchPool, pool, batchCounts, bandCounts };
+  }
+
+  // 取得當前 A4 出卷設定下符合所有條件（單元/錯題本 + 題型 + 難度）的可用題目池
+  function getPrintPool() {
+    return getPrintCascadeData().pool;
   }
 
   // -------------------------------------------------------
@@ -2342,12 +2405,8 @@
       `;
     }).join('');
 
-    const printBatches = state.printConfig.batches || ['課本原型題', '奧數天梯', '段考真題'];
-    const isPaperOnly = printBatches.includes('課本原型題') && printBatches.includes('奧數天梯') && !printBatches.includes('純腦力體操');
-    const isMentalOnly = printBatches.length === 1 && printBatches[0] === '純腦力體操';
-    const isAllBatch = printBatches.includes('純腦力體操') && printBatches.includes('課本原型題');
-
-    const initialPool = getPrintPool();
+    const cascade = getPrintCascadeData();
+    const initialPool = cascade.pool;
     const totalAvail = initialPool.length;
     const sliderMax = Math.max(30, totalAvail);
     if (!state.printConfig.count || state.printConfig.count < 1) {
@@ -2356,6 +2415,20 @@
       state.printConfig.count = sliderMax;
     }
 
+    const batchChipsHtml = PRINT_BATCH_DEFS.map(b => {
+      const cnt = cascade.batchCounts[b.id] || 0;
+      const isOn = (state.printConfig.batch || 'ALL') === b.id;
+      const disabled = b.id !== 'ALL' && cnt === 0 ? 'disabled' : '';
+      return `<button type="button" class="chip ${isOn ? 'on' : ''}" data-print-batch="${b.id}" ${disabled}>${b.label} <small>(${cnt})</small></button>`;
+    }).join('');
+
+    const bandChipsHtml = PRINT_BAND_DEFS.map(bd => {
+      const cnt = cascade.bandCounts[bd.id] || 0;
+      const isOn = (state.printConfig.band || 'ALL') === bd.id;
+      const disabled = bd.id !== 'ALL' && cnt === 0 ? 'disabled' : '';
+      return `<button type="button" class="chip ${isOn ? 'on' : ''}" data-print-band="${bd.id}" ${disabled}>${bd.label} <small>(${cnt})</small></button>`;
+    }).join('');
+
     const app = document.getElementById('app');
     app.innerHTML = `
       <div class="view print-setup">
@@ -2363,17 +2436,18 @@
           <h3>🖨️ A4 考卷設定</h3>
           
           <div class="field">
-            <label>選擇出題單元：</label>
+            <label>1. 選擇出題單元：</label>
             <div class="check-list">${unitChecksHtml}</div>
           </div>
 
           <div class="field">
-            <label>考卷題型分類：</label>
-            <div class="seg" style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button type="button" class="chip ${isPaperOnly ? 'on' : ''}" data-print-batch-mode="paper">紙筆計算 (課本+奧數)</button>
-              <button type="button" class="chip ${isMentalOnly ? 'on' : ''}" data-print-batch-mode="mental">純腦力選擇卷</button>
-              <button type="button" class="chip ${isAllBatch ? 'on' : ''}" data-print-batch-mode="all">全題型綜合</button>
-            </div>
+            <label>2. 題型分類：</label>
+            <div class="seg" id="print-batch-seg">${batchChipsHtml}</div>
+          </div>
+
+          <div class="field">
+            <label>3. 難度分級：</label>
+            <div class="seg" id="print-band-seg">${bandChipsHtml}</div>
           </div>
 
           <div class="field">
@@ -2425,8 +2499,26 @@
 
     renderPaperSheet();
 
-    const updatePrintSliderUI = () => {
-      const p = getPrintPool();
+    const syncPrintControlsUI = () => {
+      const next = getPrintCascadeData();
+      app.querySelectorAll('[data-print-batch]').forEach(btn => {
+        const bId = btn.getAttribute('data-print-batch');
+        const cnt = next.batchCounts[bId] || 0;
+        btn.classList.toggle('on', state.printConfig.batch === bId);
+        btn.disabled = bId !== 'ALL' && cnt === 0;
+        const sm = btn.querySelector('small');
+        if (sm) sm.textContent = `(${cnt})`;
+      });
+      app.querySelectorAll('[data-print-band]').forEach(btn => {
+        const bdId = btn.getAttribute('data-print-band');
+        const cnt = next.bandCounts[bdId] || 0;
+        btn.classList.toggle('on', state.printConfig.band === bdId);
+        btn.disabled = bdId !== 'ALL' && cnt === 0;
+        const sm = btn.querySelector('small');
+        if (sm) sm.textContent = `(${cnt})`;
+      });
+
+      const p = next.pool;
       const cntEl = document.getElementById('avail-pool-count');
       if (cntEl) cntEl.textContent = p.length;
       const sMax = Math.max(30, p.length);
@@ -2466,24 +2558,25 @@
           showToast('至少勾選一個單元！');
           return;
         }
-        updatePrintSliderUI();
+        syncPrintControlsUI();
         renderPaperSheet(true);
       });
     });
 
-    app.querySelectorAll('[data-print-batch-mode]').forEach(btn => {
+    app.querySelectorAll('[data-print-batch]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const mode = btn.getAttribute('data-print-batch-mode');
-        if (mode === 'paper') {
-          state.printConfig.batches = ['課本原型題', '奧數天梯', '段考真題'];
-        } else if (mode === 'mental') {
-          state.printConfig.batches = ['純腦力體操'];
-        } else {
-          state.printConfig.batches = ['課本原型題', '奧數天梯', '純腦力體操', '段考真題'];
-        }
-        app.querySelectorAll('[data-print-batch-mode]').forEach(b => b.classList.remove('on'));
-        btn.classList.add('on');
-        updatePrintSliderUI();
+        if (btn.disabled) return;
+        state.printConfig.batch = btn.getAttribute('data-print-batch') || 'ALL';
+        syncPrintControlsUI();
+        renderPaperSheet(true);
+      });
+    });
+
+    app.querySelectorAll('[data-print-band]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        state.printConfig.band = btn.getAttribute('data-print-band') || 'ALL';
+        syncPrintControlsUI();
         renderPaperSheet(true);
       });
     });
@@ -2581,10 +2674,16 @@
       state.printSelectionIds = selected.map(q => q.id);
     }
 
-    // 依人員與題目 ID 組裝 QR Code 網址，支援直接在 iPad 掃描時自動切回該人員帳號對答案（錯題卷模式附帶 mode=error_book）
-    const qIds = selected.map(q => q.id).join(',');
+    // 依人員與題目 ID 組裝 QR Code 網址，支援直接在 iPad/手機掃描時自動切回該人員帳號對答案（錯題卷模式附帶 mode=error_book）
+    // 本機（file://、localhost、127.0.0.1）開啟時自動改指線上 GitHub Pages 網址，避免印出無法在手機開啟的本機路徑
+    const DEFAULT_PUBLIC_APP_URL = 'https://ddd8836203.github.io/math_review_6/';
+    const proto = (window.location && window.location.protocol) || '';
+    const host = (window.location && window.location.hostname) || '';
+    const isLocalHost = proto === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || !host;
+    const qrBaseUrl = isLocalHost ? DEFAULT_PUBLIC_APP_URL : `${window.location.origin}${window.location.pathname}`;
+    const qIds = selected.map(q => encodeURIComponent(q.id)).join(',');
     const modeParam = hasErrorBook ? '&mode=error_book' : '';
-    const checkUrl = `${window.location.origin}${window.location.pathname}?user=${encodeURIComponent(state.currentUser)}${modeParam}&quiz_ids=${encodeURIComponent(qIds)}`;
+    const checkUrl = `${qrBaseUrl}?user=${encodeURIComponent(state.currentUser)}${modeParam}&quiz_ids=${qIds}`;
     const qrSvg = makeQRCode(checkUrl);
 
     let mainTitle = '';
@@ -2767,8 +2866,18 @@
       const lMap = (window.MathArena && window.MathArena.buildLegacyIdMap)
         ? window.MathArena.buildLegacyIdMap(QUESTION_BANK)
         : {};
-      const ids = quizIds.split(',').map(id => lMap[id.trim()] || id.trim());
-      const selected = QUESTION_BANK.filter(q => ids.includes(q.id));
+      const ids = quizIds.split(',').map(id => lMap[id.trim()] || id.trim()).filter(Boolean);
+      const qById = new Map(QUESTION_BANK.map(q => [q.id, q]));
+      const seen = new Set();
+      const selected = [];
+      for (const id of ids) {
+        if (seen.has(id)) continue;
+        const q = qById.get(id);
+        if (q) {
+          seen.add(id);
+          selected.push(q);
+        }
+      }
       if (selected.length > 0) {
         const curU = getCurrentUserObj();
         const mode = (modeParam === 'error_book') ? 'error_book' : 'mixed';
