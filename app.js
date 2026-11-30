@@ -2335,6 +2335,27 @@
       basePool = QUESTION_BANK.filter(matchAnyUnit);
     }
 
+    if (window.PrintQRCore && typeof window.PrintQRCore.computeCascadeCounts === 'function') {
+      const cascadeRes = window.PrintQRCore.computeCascadeCounts({
+        basePool,
+        batchDefs: PRINT_BATCH_DEFS,
+        bandDefs: PRINT_BAND_DEFS,
+        activeBatch: state.printConfig.batch || 'ALL',
+        activeBand: state.printConfig.band || 'ALL',
+        getBatch: (q) => (q && q.batch) || '課本原型題',
+        getBand: getPrintBand,
+      });
+      state.printConfig.batch = cascadeRes.activeBatch;
+      state.printConfig.band = cascadeRes.activeBand;
+      return {
+        basePool: cascadeRes.basePool,
+        batchPool: cascadeRes.batchPool,
+        pool: cascadeRes.pool,
+        batchCounts: cascadeRes.batchCounts,
+        bandCounts: cascadeRes.bandCounts,
+      };
+    }
+
     const batchCounts = { ALL: basePool.length };
     PRINT_BATCH_DEFS.forEach(b => {
       if (b.id !== 'ALL') {
@@ -2677,13 +2698,24 @@
     // 依人員與題目 ID 組裝 QR Code 網址，支援直接在 iPad/手機掃描時自動切回該人員帳號對答案（錯題卷模式附帶 mode=error_book）
     // 本機（file://、localhost、127.0.0.1）開啟時自動改指線上 GitHub Pages 網址，避免印出無法在手機開啟的本機路徑
     const DEFAULT_PUBLIC_APP_URL = 'https://ddd8836203.github.io/math_review_6/';
-    const proto = (window.location && window.location.protocol) || '';
-    const host = (window.location && window.location.hostname) || '';
-    const isLocalHost = proto === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || !host;
-    const qrBaseUrl = isLocalHost ? DEFAULT_PUBLIC_APP_URL : `${window.location.origin}${window.location.pathname}`;
-    const qIds = selected.map(q => encodeURIComponent(q.id)).join(',');
-    const modeParam = hasErrorBook ? '&mode=error_book' : '';
-    const checkUrl = `${qrBaseUrl}?user=${encodeURIComponent(state.currentUser)}${modeParam}&quiz_ids=${qIds}`;
+    let checkUrl = '';
+    if (window.PrintQRCore && typeof window.PrintQRCore.buildPrintQrUrl === 'function') {
+      checkUrl = window.PrintQRCore.buildPrintQrUrl({
+        defaultPublicUrl: DEFAULT_PUBLIC_APP_URL,
+        user: state.currentUser,
+        mode: hasErrorBook ? 'error_book' : '',
+        selected,
+        bank: QUESTION_BANK,
+      });
+    } else {
+      const proto = (window.location && window.location.protocol) || '';
+      const host = (window.location && window.location.hostname) || '';
+      const isLocalHost = proto === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || !host;
+      const qrBaseUrl = isLocalHost ? DEFAULT_PUBLIC_APP_URL : `${window.location.origin}${window.location.pathname}`;
+      const qIds = selected.map(q => encodeURIComponent(q.id)).join(',');
+      const modeParam = hasErrorBook ? '&mode=error_book' : '';
+      checkUrl = `${qrBaseUrl}?user=${encodeURIComponent(state.currentUser)}${modeParam}&quiz_ids=${qIds}`;
+    }
     const qrSvg = makeQRCode(checkUrl);
 
     let mainTitle = '';
@@ -2860,35 +2892,40 @@
     if (userParam && USERS.some(u => u.id === userParam.toLowerCase())) {
       switchUser(userParam.toLowerCase(), false);
     }
-    const quizIds = params.get('quiz_ids');
     const modeParam = params.get('mode');
-    if (quizIds) {
-      const lMap = (window.MathArena && window.MathArena.buildLegacyIdMap)
-        ? window.MathArena.buildLegacyIdMap(QUESTION_BANK)
-        : {};
-      const ids = quizIds.split(',').map(id => lMap[id.trim()] || id.trim()).filter(Boolean);
-      const qById = new Map(QUESTION_BANK.map(q => [q.id, q]));
-      const seen = new Set();
-      const selected = [];
-      for (const id of ids) {
-        if (seen.has(id)) continue;
-        const q = qById.get(id);
-        if (q) {
-          seen.add(id);
-          selected.push(q);
+    const lMap = (window.MathArena && window.MathArena.buildLegacyIdMap)
+      ? window.MathArena.buildLegacyIdMap(QUESTION_BANK)
+      : {};
+    let selected = [];
+    if (window.PrintQRCore && typeof window.PrintQRCore.resolveOrderedItemsFromParams === 'function') {
+      const resolved = window.PrintQRCore.resolveOrderedItemsFromParams(window.location.search, QUESTION_BANK, { legacyIdMap: lMap });
+      selected = resolved.items;
+    } else {
+      const quizIds = params.get('quiz_ids');
+      if (quizIds) {
+        const ids = quizIds.split(',').map(id => lMap[id.trim()] || id.trim()).filter(Boolean);
+        const qById = new Map(QUESTION_BANK.map(q => [q.id, q]));
+        const seen = new Set();
+        for (const id of ids) {
+          if (seen.has(id)) continue;
+          const q = qById.get(id);
+          if (q) {
+            seen.add(id);
+            selected.push(q);
+          }
         }
       }
-      if (selected.length > 0) {
-        const curU = getCurrentUserObj();
-        const mode = (modeParam === 'error_book') ? 'error_book' : 'mixed';
-        startQuiz(mode, selected[0].unitId, null, selected.map(q => q.id));
-        if (modeParam === 'error_book') {
-          showToast(`已載入【${curU.name}】的 A4 錯題消滅卷！算對自動消滅錯題！`);
-        } else {
-          showToast(`已載入【${curU.name}】的考卷對應題目！`);
-        }
-        return true;
+    }
+    if (selected.length > 0) {
+      const curU = getCurrentUserObj();
+      const mode = (modeParam === 'error_book') ? 'error_book' : 'mixed';
+      startQuiz(mode, selected[0].unitId, null, selected.map(q => q.id));
+      if (modeParam === 'error_book') {
+        showToast(`已載入【${curU.name}】的 A4 錯題消滅卷！算對自動消滅錯題！`);
+      } else {
+        showToast(`已載入【${curU.name}】的考卷對應題目！`);
       }
+      return true;
     }
     return false;
   }

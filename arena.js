@@ -99,6 +99,9 @@
   }
 
   function stripLeadingQuestionNumber(text) {
+    if (root && root.PrintQRCore && typeof root.PrintQRCore.stripLeadingQuestionNumber === 'function') {
+      return root.PrintQRCore.stripLeadingQuestionNumber(text);
+    }
     return String(text == null ? '' : text).replace(/^\s*\d+[.．]\s+/, '');
   }
 
@@ -1411,4 +1414,4 @@
   } else {
     root.MathArena = api;
   }
-})(typeof globalThis !== 'undefined' ? globalThis : window);
+})(typeof window !== 'undefined' ? window : globalThis);
