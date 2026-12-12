@@ -11,7 +11,7 @@
   let enabled = true;
 
   try {
-    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(SOUND_KEY) : null;
+    const saved = (typeof window !== 'undefined' && typeof localStorage !== 'undefined') ? localStorage.getItem(SOUND_KEY) : null;
     if (saved === '0') enabled = false;
   } catch (e) {
     enabled = true;
@@ -105,7 +105,7 @@
   function setEnabled(val) {
     enabled = !!val;
     try {
-      if (typeof localStorage !== 'undefined') {
+      if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
         localStorage.setItem(SOUND_KEY, enabled ? '1' : '0');
       }
     } catch (e) {

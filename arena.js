@@ -90,7 +90,14 @@
 
   function defaultFormatMathForKids(str) {
     if (!str || typeof str !== 'string') return '';
-    return str.replace(/(^|[^\$])((?:\d+\s*)?\\frac\{[^{}]+\}\{[^{}]+\})([^\$]|$)/g, '$1$$$2$$$3');
+    return str
+      .split(/(\$\$[\s\S]*?\$\$|\$[^$]*?\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\])/g)
+      .map((seg, i) =>
+        i % 2 === 1
+          ? seg
+          : seg.replace(/((?:\d+\s*)?\\frac\{[^{}]+\}\{[^{}]+\})/g, '$$$1$$')
+      )
+      .join('');
   }
 
   function defaultCleanOptionText(opt, fmt) {

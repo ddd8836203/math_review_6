@@ -615,10 +615,15 @@
   // -------------------------------------------------------
   function formatMathForKids(str) {
     if (!str || typeof str !== 'string') return str;
-    let res = str;
-    // 檢查是否有裸露的 \frac{...}{...}（前後沒有 $）
-    res = res.replace(/(^|[^\$])((?:\d+\s*)?\\frac\{[^{}]+\}\{[^{}]+\})([^\$]|$)/g, '$1$$$2$$$3');
-    return res;
+    // 僅對既有 $...$ / $$...$$ / \(...\) / \[...\] 數學區段之外的裸露 \frac 補包 $...$
+    return str
+      .split(/(\$\$[\s\S]*?\$\$|\$[^$]*?\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\])/g)
+      .map((seg, i) =>
+        i % 2 === 1
+          ? seg
+          : seg.replace(/((?:\d+\s*)?\\frac\{[^{}]+\}\{[^{}]+\})/g, '$$$1$$')
+      )
+      .join('');
   }
 
   function cleanOptionText(opt) {
