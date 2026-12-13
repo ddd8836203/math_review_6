@@ -128,6 +128,7 @@
       band: 'ALL',  // 'ALL' | 'basic' | 'standard' | 'challenge'
     },
     printSelectionIds: null, // 保存當前預覽卷題目順序，切換學生卷／家長詳解卷時保持同一份題目
+    printTab: 'exam', // 'exam' | 'cheatsheet'
   };
 
   // -------------------------------------------------------
@@ -1058,6 +1059,19 @@
           </div>
         </aside>
 
+        <aside class="glass banner-cheatsheet" id="banner-cheatsheet-launch">
+          <div style="display: flex; gap: 14px; align-items: center;">
+            <span style="font-size: 32px;">📚</span>
+            <div>
+              <h3>國小 1～6 年級必背重點手冊（8 頁 A4 彩色速查／挖空自測）</h3>
+              <p>收錄 π 倍數、單位換算、25 質數、四邊形家族、正方體 11 展開圖與經典應用題模型，支援正面速查＋背面挖空雙面列印！</p>
+            </div>
+          </div>
+          <button class="btn btn-cs-launch" id="btn-open-cheatsheet" type="button">
+            🖨️ 開啟重點手冊 (8頁)
+          </button>
+        </aside>
+
         ${state.errorBook.length > 0 ? `
           <aside class="banner-error">
             <div>
@@ -1136,9 +1150,14 @@
       btn.addEventListener('click', () => {
         const uId = btn.getAttribute('data-print-unit');
         state.printConfig.unitIds = [uId];
-        renderPrintSetupView();
+        renderPrintSetupView('exam');
       });
     });
+
+    const openCheatsheetBtn = document.getElementById('btn-open-cheatsheet');
+    if (openCheatsheetBtn) {
+      openCheatsheetBtn.addEventListener('click', () => renderPrintSetupView('cheatsheet'));
+    }
 
     const killBtn = document.getElementById('btn-kill-errors');
     if (killBtn) {
@@ -2139,7 +2158,20 @@
 
           <div class="result-actions">
             <button class="btn btn-primary btn-lg" id="btn-restart-unit">再練一次</button>
-            ${state.errorBook.length > 0 ? `<button class="btn btn-ghost btn-lg" id="btn-goto-errors">查看錯題本 (${state.errorBook.length})</button>` : ''}
+            <aside class="glass banner-cheatsheet" id="banner-cheatsheet-launch">
+          <div style="display: flex; gap: 14px; align-items: center;">
+            <span style="font-size: 32px;">📚</span>
+            <div>
+              <h3>國小 1～6 年級必背重點手冊（8 頁 A4 彩色速查／挖空自測）</h3>
+              <p>收錄 π 倍數、單位換算、25 質數、四邊形家族、正方體 11 展開圖與經典應用題模型，支援正面速查＋背面挖空雙面列印！</p>
+            </div>
+          </div>
+          <button class="btn btn-cs-launch" id="btn-open-cheatsheet" type="button">
+            🖨️ 開啟重點手冊 (8頁)
+          </button>
+        </aside>
+
+        ${state.errorBook.length > 0 ? `<button class="btn btn-ghost btn-lg" id="btn-goto-errors">查看錯題本 (${state.errorBook.length})</button>` : ''}
             <button class="btn btn-ghost btn-lg" id="btn-res-home">返回首頁</button>
           </div>
 
@@ -2277,7 +2309,7 @@
         state.printConfig.batch = 'ALL';
         state.printConfig.band = 'ALL';
         state.printConfig.count = Math.max(1, state.errorBook.length);
-        renderPrintSetupView();
+        renderPrintSetupView('exam');
       });
     }
 
@@ -2406,12 +2438,60 @@
   // -------------------------------------------------------
   // 視圖渲染器：5. A4 考卷排版與出卷 (Print Setup View)
   // -------------------------------------------------------
-  function renderPrintSetupView() {
+  function renderPrintSetupView(initialTab) {
     state.view = 'print';
+    if (initialTab === 'exam' || initialTab === 'cheatsheet') {
+      state.printTab = initialTab;
+    } else if (!state.printTab) {
+      state.printTab = 'exam';
+    }
+
+    const curU = getCurrentUserObj();
+    const tabsBarHtml = `
+      <div class="print-mode-tabs no-print">
+        <div class="print-tab-group">
+          <button type="button" class="print-tab-btn ${state.printTab === 'exam' ? 'active' : ''}" data-print-tab="exam">📝 A4 考卷出題</button>
+          <button type="button" class="print-tab-btn ${state.printTab === 'cheatsheet' ? 'active' : ''}" data-print-tab="cheatsheet">📚 國小 1～6 必背重點手冊 (8頁)</button>
+        </div>
+        <span class="print-tab-hint">${state.printTab === 'cheatsheet' ? '支援「完整速查 / 挖空自測 / 雙面配對印」與省墨黑白切換' : '支援單元與段考組卷、學生空白卷＋家長詳解卷'}</span>
+      </div>
+    `;
+
+    const bindPrintTabs = container => {
+      container.querySelectorAll('[data-print-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const nextTab = btn.getAttribute('data-print-tab');
+          if (nextTab === 'exam' || nextTab === 'cheatsheet') {
+            renderPrintSetupView(nextTab);
+          }
+        });
+      });
+    };
+
+    if (state.printTab === 'cheatsheet') {
+      const app = document.getElementById('app');
+      app.innerHTML = `
+        <div class="view">
+          ${tabsBarHtml}
+          <div id="cheatsheet-mount"></div>
+        </div>
+      `;
+      bindPrintTabs(app);
+      if (window.MathCheatsheet && typeof window.MathCheatsheet.mount === 'function') {
+        window.MathCheatsheet.mount(document.getElementById('cheatsheet-mount'), {
+          userName: curU.name,
+          onToast: showToast,
+          onBack: () => {
+            state.view = 'dashboard';
+            renderDashboardView();
+          },
+        });
+      }
+      return;
+    }
 
     const errCount = state.errorBook.length;
     const isErrChecked = state.printConfig.unitIds.includes('ERROR_BOOK');
-    const curU = getCurrentUserObj();
 
     const errorBookCheckHtml = `
       <label class="unit-error-book ${errCount === 0 ? 'disabled' : ''}" title="${errCount === 0 ? '目前沒有任何待消滅錯題' : '從錯題本中篩選出題'}">
@@ -2457,8 +2537,10 @@
 
     const app = document.getElementById('app');
     app.innerHTML = `
-      <div class="view print-setup">
-        <aside class="glass setup-panel no-print">
+      <div class="view">
+        ${tabsBarHtml}
+        <div class="print-setup">
+          <aside class="glass setup-panel no-print">
           <h3>🖨️ A4 考卷設定</h3>
           
           <div class="field">
@@ -2520,8 +2602,10 @@
         <section class="preview-wrap">
           <div id="paper-container"></div>
         </section>
+        </div>
       </div>
     `;
+    bindPrintTabs(app);
 
     renderPaperSheet();
 
