@@ -1,12 +1,12 @@
 /* =========================================================
    國小 1～6 年級數學必背重點手冊 控制器 (cheatsheet.js)
-   - 支援 1～8 頁單頁/全選、完整速查/挖空自測/雙面配對印
+   - 支援 1～10 頁單頁/全選、完整速查/挖空自測/雙面配對印
    - 支援 ★ 競賽區顯示切換與 🎨彩色 / 🖨️省墨黑白切換
    ========================================================= */
 (function (global) {
   'use strict';
 
-  const DEFAULT_IDS = ['cs-p1', 'cs-p2', 'cs-p3', 'cs-p4', 'cs-p5', 'cs-p6', 'cs-p7', 'cs-p8'];
+  const DEFAULT_IDS = ['cs-p1', 'cs-p2', 'cs-p3', 'cs-p4', 'cs-p5', 'cs-p6', 'cs-p7', 'cs-p8', 'cs-p9', 'cs-p10'];
 
   const state = {
     selectedIds: [...DEFAULT_IDS],
@@ -25,6 +25,7 @@
     const mode = opts.mode === 'quiz' ? 'quiz' : 'full';
     const showStars = opts.showStars !== false;
     const userName = opts.userName || state.userName || 'Rex';
+    const totalPages = opts.totalPages || getPages().length || 10;
     const isQuiz = mode === 'quiz';
 
     const styleVars = `--cs-accent:${page.themeColor};--cs-tint:${page.themeTint};--cs-border:${page.themeBorder};`;
@@ -49,7 +50,7 @@
           ${bodyHtml}
         </div>
         <footer class="cs-page-foot">
-          <span>第 ${page.no} 頁（共 8 主題）｜建議搭配雙面列印：正面速查記憶、背面挖空抽考</span>
+          <span>第 ${page.no} 頁（共 ${totalPages} 主題）｜建議搭配雙面列印：正面速查記憶、背面挖空抽考</span>
           <span>${isQuiz ? '自測計時：＿＿分＿＿秒　自評：⬜ 全熟 ⬜ 再看一次' : '★＝私中・AMC 8 提速　⚠️＝段考必死陷阱'}</span>
         </footer>
       </section>
@@ -63,12 +64,13 @@
     const chosen = pages.filter(p => selSet.has(p.id));
 
     const sheets = [];
+    const totalPages = pages.length;
     chosen.forEach(page => {
       if (cfg.mode === 'duplex') {
-        sheets.push(buildSinglePageHtml(page, { mode: 'full', showStars: cfg.showStars, userName: cfg.userName }));
-        sheets.push(buildSinglePageHtml(page, { mode: 'quiz', showStars: cfg.showStars, userName: cfg.userName }));
+        sheets.push(buildSinglePageHtml(page, { mode: 'full', showStars: cfg.showStars, userName: cfg.userName, totalPages }));
+        sheets.push(buildSinglePageHtml(page, { mode: 'quiz', showStars: cfg.showStars, userName: cfg.userName, totalPages }));
       } else {
-        sheets.push(buildSinglePageHtml(page, { mode: cfg.mode, showStars: cfg.showStars, userName: cfg.userName }));
+        sheets.push(buildSinglePageHtml(page, { mode: cfg.mode, showStars: cfg.showStars, userName: cfg.userName, totalPages }));
       }
     });
 
@@ -110,7 +112,7 @@
 
           <div class="cs-field">
             <div class="cs-field-head">
-              <span class="cs-field-label">1. 選擇列印主題（共 8 頁）：</span>
+              <span class="cs-field-label">1. 選擇列印主題（共 ${pages.length} 頁）：</span>
               <div class="cs-mini-actions">
                 <button type="button" class="cs-mini-btn" id="cs-pick-all">全選</button>
                 <button type="button" class="cs-mini-btn" id="cs-pick-one">只印P1</button>

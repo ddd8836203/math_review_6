@@ -147,6 +147,16 @@
     });
   }
 
+  const PIE_ANGLES = [5, 10, 15, 20, 25, 30, 50].map(pct => ({
+    pct,
+    deg: Number((pct * 3.6).toFixed(2)),
+  }));
+
+  const HANDSHAKE_SAMPLES = [4, 5, 6, 8, 10].map(n => ({
+    n,
+    ways: (n * (n - 1)) / 2,
+  }));
+
   const CONSTANTS = {
     PI_MULTS,
     SQUARES,
@@ -155,6 +165,8 @@
     PRIMES_100,
     PSEUDO_PRIMES,
     POLY_ANGLES,
+    PIE_ANGLES,
+    HANDSHAKE_SAMPLES,
   };
 
   // ---------- 參數化 SVG 繪圖函式 (Layer 1) ----------
@@ -578,6 +590,210 @@
     return `<svg viewBox="0 0 ${W} ${H}" class="cs-svg" role="img" aria-label="植樹與容斥原理圖解">${inner}</svg>`;
   }
 
+  function svgPlaceValueChart() {
+    const W = 540, H = 96;
+    const cols = [
+      { top: '兆', sub: '萬億', g: 0 },
+      { top: '千億', sub: '', g: 1 },
+      { top: '百億', sub: '', g: 1 },
+      { top: '十億', sub: '', g: 1 },
+      { top: '億', sub: '1億', g: 1 },
+      { top: '千萬', sub: '', g: 2 },
+      { top: '百萬', sub: '', g: 2 },
+      { top: '十萬', sub: '', g: 2 },
+      { top: '萬', sub: '1萬', g: 2 },
+      { top: '千', sub: '1000', g: 3 },
+      { top: '百', sub: '100', g: 3 },
+      { top: '十', sub: '10', g: 3 },
+      { top: '個', sub: '1', g: 3 },
+      { top: '十分位', sub: '0.1', g: 4 },
+      { top: '百分位', sub: '0.01', g: 4 },
+      { top: '千分位', sub: '0.001', g: 4 },
+    ];
+    const gStyles = [
+      { fill: '#ede9fe', stroke: '#7c3aed' },
+      { fill: '#dbeafe', stroke: '#2563eb' },
+      { fill: '#dcfce7', stroke: '#059669' },
+      { fill: '#cffafe', stroke: '#0891b2' },
+      { fill: '#fef9c3', stroke: '#ca8a04' },
+    ];
+    const x0 = 6, cw = 33, yBox = 24, ch = 44;
+    let inner = '';
+
+    // 四位一節頂部標記
+    const brackets = [
+      { s: 0, e: 0, label: '兆節', col: '#6d28d9' },
+      { s: 1, e: 4, label: '億節（4位）', col: '#1d4ed8' },
+      { s: 5, e: 8, label: '萬節（4位）', col: '#047857' },
+      { s: 9, e: 12, label: '個節（4位）', col: '#0e7490' },
+      { s: 13, e: 15, label: '小數位', col: '#a16207' },
+    ];
+    brackets.forEach(br => {
+      const bx1 = x0 + br.s * cw + 2;
+      const bx2 = x0 + (br.e + 1) * cw - 2;
+      const mx = (bx1 + bx2) / 2;
+      inner += `<path d="M ${bx1} 20 L ${bx1} 16 L ${bx2} 16 L ${bx2} 20" fill="none" stroke="${br.col}" stroke-width="1.3"/>`;
+      inner += `<text x="${mx}" y="12" text-anchor="middle" font-size="10" font-weight="800" fill="${br.col}">${br.label}</text>`;
+    });
+
+    cols.forEach((c, i) => {
+      const x = x0 + i * cw;
+      const st = gStyles[c.g];
+      inner += `<rect x="${x}" y="${yBox}" width="${cw}" height="${ch}" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.1"/>`;
+      const cx = x + cw / 2;
+      const is3Char = c.top.length >= 3;
+      inner += `<text x="${cx}" y="${yBox + 19}" text-anchor="middle" font-size="${is3Char ? 9.6 : 10.5}" font-weight="800" fill="#0f172a">${c.top}</text>`;
+      if (c.sub) {
+        inner += `<text x="${cx}" y="${yBox + 37}" text-anchor="middle" font-size="9.6" font-weight="700" fill="#334155">${c.sub}</text>`;
+      }
+    });
+
+    // 小數點標記 (介於 個 與 十分位 之間: i=13)
+    const dotX = x0 + 13 * cw;
+    inner += `<circle cx="${dotX}" cy="${yBox + ch - 4}" r="3.6" fill="#dc2626"/>`;
+
+    // 底部移位口訣
+    inner += `<text x="115" y="86" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0e7490">← 往左移 1 格 ＝ × 10</text>`;
+    inner += `<text x="295" y="86" text-anchor="middle" font-size="10.5" font-weight="800" fill="#a16207">往右移 1 格 ＝ ÷ 10 →</text>`;
+    inner += `<text x="${dotX}" y="86" text-anchor="middle" font-size="10.5" font-weight="900" fill="#dc2626">▲ 小數點</text>`;
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="cs-svg" role="img" aria-label="十進位兆至千分位位值表">${inner}</svg>`;
+  }
+
+  function svgMulDivScale() {
+    const W = 540, H = 92;
+    let inner = '';
+
+    // 左：乘法看乘數
+    inner += `<rect x="8" y="6" width="254" height="80" rx="8" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>`;
+    inner += `<text x="135" y="23" text-anchor="middle" font-size="11" font-weight="900" fill="#0e7490">乘法：積與被乘數比較（看乘數）</text>`;
+    inner += `<text x="22" y="42" font-size="10.5" font-weight="800" fill="#0f766e">• 乘數 ＞ 1  →  積 ＞ 原數（變大）</text>`;
+    inner += `<text x="22" y="59" font-size="10.5" font-weight="700" fill="#334155">• 乘數 ＝ 1  →  積 ＝ 原數（不變）</text>`;
+    inner += `<text x="22" y="76" font-size="10.5" font-weight="800" fill="#be123c">• 乘數 ＜ 1  →  積 ＜ 原數（變小！）</text>`;
+
+    // 右：除法看除數
+    inner += `<rect x="278" y="6" width="254" height="80" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.5"/>`;
+    inner += `<text x="405" y="23" text-anchor="middle" font-size="11" font-weight="900" fill="#9f1239">除法：商與被除數比較（看除數・相反！）</text>`;
+    inner += `<text x="292" y="42" font-size="10.5" font-weight="800" fill="#334155">• 除數 ＞ 1  →  商 ＜ 原數（變小）</text>`;
+    inner += `<text x="292" y="59" font-size="10.5" font-weight="700" fill="#334155">• 除數 ＝ 1  →  商 ＝ 原數（不變）</text>`;
+    inner += `<text x="292" y="76" font-size="10.5" font-weight="900" fill="#dc2626">• 除數 ＜ 1  →  商 ＞ 原數（反而變大！）</text>`;
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="cs-svg" role="img" aria-label="分數小數乘除大小比較規則">${inner}</svg>`;
+  }
+
+  function svgStatsCharts() {
+    const W = 540, H = 108;
+    let inner = '';
+
+    // 1. 長條圖
+    inner += `<rect x="6" y="6" width="166" height="96" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>`;
+    inner += `<text x="89" y="22" text-anchor="middle" font-size="11" font-weight="900" fill="#1d4ed8">長條圖（比多少）</text>`;
+    inner += `<line x1="28" y1="30" x2="28" y2="80" stroke="#475569" stroke-width="1.3"/>`;
+    inner += `<line x1="28" y1="80" x2="156" y2="80" stroke="#475569" stroke-width="1.3"/>`;
+    const bars = [
+      { x: 40, h: 28, c: '#60a5fa' },
+      { x: 68, h: 42, c: '#2563eb' },
+      { x: 96, h: 20, c: '#93c5fd' },
+      { x: 124, h: 35, c: '#3b82f6' },
+    ];
+    bars.forEach(br => {
+      inner += `<rect x="${br.x}" y="${80 - br.h}" width="18" height="${br.h}" rx="2" fill="${br.c}"/>`;
+    });
+    inner += `<text x="89" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#334155">適合：比較各項目數量</text>`;
+
+    // 2. 折線圖 + ≈ 省略符號
+    inner += `<rect x="184" y="6" width="170" height="96" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.4"/>`;
+    inner += `<text x="269" y="22" text-anchor="middle" font-size="11" font-weight="900" fill="#0f766e">折線圖（看趨勢）</text>`;
+    inner += `<line x1="208" y1="30" x2="208" y2="62" stroke="#475569" stroke-width="1.3"/>`;
+    inner += `<line x1="208" y1="70" x2="208" y2="80" stroke="#475569" stroke-width="1.3"/>`;
+    inner += `<text x="208" y="69" text-anchor="middle" font-size="11" font-weight="900" fill="#dc2626">≈</text>`;
+    inner += `<line x1="208" y1="80" x2="340" y2="80" stroke="#475569" stroke-width="1.3"/>`;
+    inner += `<polyline points="222,64 252,48 282,55 312,35 334,40" fill="none" stroke="#0d9488" stroke-width="2.2"/>`;
+    [[222, 64], [252, 48], [282, 55], [312, 35], [334, 40]].forEach(([px, py]) => {
+      inner += `<circle cx="${px}" cy="${py}" r="2.8" fill="#0f766e"/>`;
+    });
+    inner += `<text x="269" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#b91c1c">紅 ≈ 省略符號，勿目測倍數</text>`;
+
+    // 3. 圓形圖（cos/sin 真實切分）
+    inner += `<rect x="366" y="6" width="168" height="96" rx="8" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.4"/>`;
+    inner += `<text x="450" y="22" text-anchor="middle" font-size="11" font-weight="900" fill="#3730a3">圓形圖（佔比與圓心角）</text>`;
+    const cx = 408, cy = 58, R = 28;
+    const slices = [
+      { deg: 180, fill: '#60a5fa', label: '50%＝180°' },
+      { deg: 90, fill: '#34d399', label: '25%＝90°' },
+      { deg: 54, fill: '#fbbf24', label: '15%＝54°' },
+      { deg: 36, fill: '#f87171', label: '10%＝36°' },
+    ];
+    let accDeg = -90;
+    slices.forEach((sl, idx) => {
+      const a1 = (accDeg * Math.PI) / 180;
+      const a2 = ((accDeg + sl.deg) * Math.PI) / 180;
+      const x1 = cx + R * Math.cos(a1), y1 = cy + R * Math.sin(a1);
+      const x2 = cx + R * Math.cos(a2), y2 = cy + R * Math.sin(a2);
+      const largeArc = sl.deg > 180 ? 1 : 0;
+      inner += `<path d="M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${sl.fill}" stroke="#ffffff" stroke-width="1.2"/>`;
+      accDeg += sl.deg;
+      const ly = 40 + idx * 16;
+      inner += `<rect x="448" y="${ly - 8}" width="8" height="8" rx="1.5" fill="${sl.fill}"/>`;
+      inner += `<text x="460" y="${ly}" font-size="10" font-weight="800" fill="#0f172a">${sl.label}</text>`;
+    });
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="cs-svg" role="img" aria-label="長條圖、折線圖與圓形圖對照">${inner}</svg>`;
+  }
+
+  function svgCountingTree() {
+    const W = 540, H = 114;
+    let inner = '';
+
+    // 1. 乘法原理樹狀圖
+    inner += `<rect x="6" y="6" width="182" height="102" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>`;
+    inner += `<text x="97" y="20" text-anchor="middle" font-size="10.5" font-weight="900" fill="#1d4ed8">乘法原理（分步驟完成）</text>`;
+    inner += `<rect x="16" y="34" width="32" height="17" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="1.1"/><text x="32" y="46" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">衣A</text>`;
+    inner += `<rect x="16" y="77" width="32" height="17" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="1.1"/><text x="32" y="89" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">衣B</text>`;
+    [30, 44, 58].forEach((y, i) => {
+      inner += `<line x1="48" y1="42" x2="82" y2="${y}" stroke="#64748b" stroke-width="1.1"/>`;
+      inner += `<text x="86" y="${y + 3.5}" font-size="9.6" font-weight="700" fill="#0f172a">褲${i + 1}</text>`;
+    });
+    [73, 87, 101].forEach((y, i) => {
+      inner += `<line x1="48" y1="85" x2="82" y2="${y}" stroke="#64748b" stroke-width="1.1"/>`;
+      inner += `<text x="86" y="${y + 3.5}" font-size="9.6" font-weight="700" fill="#0f172a">褲${i + 1}</text>`;
+    });
+    inner += `<text x="146" y="61" text-anchor="middle" font-size="11.5" font-weight="900" fill="#1e40af">2 × 3</text>`;
+    inner += `<text x="146" y="78" text-anchor="middle" font-size="11.5" font-weight="900" fill="#1e40af">＝ 6 種</text>`;
+
+    // 2. 加法原理分類
+    inner += `<rect x="198" y="6" width="168" height="102" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.4"/>`;
+    inner += `<text x="282" y="21" text-anchor="middle" font-size="10.5" font-weight="900" fill="#15803d">加法原理（分類不重複）</text>`;
+    inner += `<rect x="210" y="34" width="144" height="21" rx="5" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/><text x="282" y="48" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">搭公車：3 班可選</text>`;
+    inner += `<rect x="210" y="61" width="144" height="21" rx="5" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/><text x="282" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">搭捷運：2 班可選</text>`;
+    inner += `<text x="282" y="99" text-anchor="middle" font-size="10.5" font-weight="900" fill="#166534">共 3 ＋ 2 ＝ 5 種選法</text>`;
+
+    // 3. ★ 巴斯卡格子捷徑法
+    inner += `<rect x="376" y="6" width="158" height="102" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>`;
+    inner += `<text x="455" y="21" text-anchor="middle" font-size="10.5" font-weight="900" fill="#92400e">★ 捷徑標數法（只走右與上）</text>`;
+    const gx0 = 398, gy0 = 90, dx = 38, dy = 26;
+    for (let r = 0; r <= 2; r++) {
+      inner += `<line x1="${gx0}" y1="${gy0 - r * dy}" x2="${gx0 + 2 * dx}" y2="${gy0 - r * dy}" stroke="#b45309" stroke-width="1.3"/>`;
+    }
+    for (let c = 0; c <= 2; c++) {
+      inner += `<line x1="${gx0 + c * dx}" y1="${gy0}" x2="${gx0 + c * dx}" y2="${gy0 - 2 * dy}" stroke="#b45309" stroke-width="1.3"/>`;
+    }
+    const pts = [
+      [0, 0, '起', '#0f172a'], [1, 0, '1', '#475569'], [2, 0, '1', '#475569'],
+      [0, 1, '1', '#475569'], [1, 1, '2', '#d97706'], [2, 1, '3', '#d97706'],
+      [0, 2, '1', '#475569'], [1, 2, '3', '#d97706'], [2, 2, '6', '#dc2626'],
+    ];
+    pts.forEach(([c, r, txt, col]) => {
+      const px = gx0 + c * dx, py = gy0 - r * dy;
+      inner += `<circle cx="${px}" cy="${py}" r="8" fill="#ffffff" stroke="${col}" stroke-width="1.2"/>`;
+      inner += `<text x="${px}" y="${py + 3.5}" text-anchor="middle" font-size="9.8" font-weight="900" fill="${col}">${txt}</text>`;
+    });
+    inner += `<text x="504" y="59" text-anchor="middle" font-size="10" font-weight="800" fill="#92400e">左＋下</text>`;
+    inner += `<text x="504" y="75" text-anchor="middle" font-size="10" font-weight="800" fill="#92400e">＝本點</text>`;
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="cs-svg" role="img" aria-label="乘法原理、加法原理與格子捷徑圖解">${inner}</svg>`;
+  }
+
   // ---------- 8 頁完整內容定義 ----------
   const PAGES = [
     // P1: 高頻速算常數表
@@ -916,10 +1132,11 @@
                   </ul>
                 </div>
                 <div class="cs-mini-box">
-                  <div class="cs-subhead">📐 三角形三邊與內角鐵律</div>
+                  <div class="cs-subhead">📐 三角形、旋轉角與對稱鐵律</div>
                   <ul class="cs-ul">
-                    <li>任意兩邊和 <b>＞</b> 第三邊；兩邊差 <b>＜</b> 第三邊</li>
-                    <li>大角對大邊、等腰三角形兩底角相等</li>
+                    <li>任意兩邊和 <b>＞</b> 第三邊；兩邊差 <b>＜</b> 第三邊；最多 1 個鈍角或直角</li>
+                    <li>平角 ＝ ${b('180°', '10mm', q)}・周角 ＝ 360°；順・逆時針旋轉看始邊到終邊</li>
+                    <li>平行線間距離處處相等；全等圖形對應邊與對應角相等；<b>對稱軸${b('垂直平分', '13mm', q)}對稱點連線</b></li>
                   </ul>
                 </div>
               </div>
@@ -1087,10 +1304,10 @@
             <div class="cs-card">
               <div class="cs-card-head">③ 柱體統一體積與表面積公式</div>
               <ul class="cs-ul">
-                <li><b>所有柱體體積 ＝</b> ${b('底面積 × 柱高', '24mm', q)}（長方・三角・圓柱都通用！）</li>
+                <li><b>所有柱體體積 ＝</b> ${b('底面積 × 柱高', '24mm', q)}（圓柱體積 ＝ r × r × π × 柱高）</li>
                 <li><b>長方體表面積 ＝</b> (長×寬 ＋ 寬×高 ＋ 高×長) × 2</li>
-                <li><b>所有柱體表面積 ＝</b> 底面積 × ${b('2', '7mm', q)} ＋ 底面周長 × 柱高</li>
-                <li><b>不規則體體積（排水法）：</b>物體體積 ＝ 容器底面積 × 水位<b>上升高度</b>（別忘扣掉溢出水量）。</li>
+                <li><b>柱體表面積 ＝</b> 底面積 × ${b('2', '7mm', q)} ＋ 底面周長 × 柱高（圓柱 ＝ 2×r×r×π ＋ 2×r×π×高）</li>
+                <li><b>空間關係（長方體）：</b>相對兩面平行・相鄰兩面垂直・柱高垂直底面；排水法 ＝ 底面積 × 水位<b>上升高</b>。</li>
               </ul>
             </div>
 
@@ -1141,9 +1358,9 @@
             <div class="cs-card-head">① 四則運算律與去括號變號鐵律（括號前面是減號或除號一定要變號！）</div>
             <div class="cs-grid-2">
               <ul class="cs-ul">
+                <li><b>四則順序：</b>括號先算 → 先乘除後加減 → 由左往右；整數相除 a ÷ b ＝ ${frac('a', 'b')}</li>
                 <li><b>分配律提取公因數：</b>a × c ＋ b × c ＝ (a ＋ b) × c</li>
-                <li><b>連減變加：</b>a － b － c ＝ a － (b ${b('＋', '7mm', q)} c)</li>
-                <li><b>連除變乘：</b>a ÷ b ÷ c ＝ a ÷ (b ${b('×', '7mm', q)} c)</li>
+                <li><b>連減・連除：</b>a － b － c ＝ a － (b ${b('＋', '7mm', q)} c)｜a ÷ b ÷ c ＝ a ÷ (b ${b('×', '7mm', q)} c)</li>
               </ul>
               <ul class="cs-ul">
                 <li><b>括號前是「－」去括號：</b>a － (b － c) ＝ a － b ${b('＋', '7mm', q)} c</li>
@@ -1178,7 +1395,7 @@
               <div class="cs-card-head">④ 基準量・比較量・百分率（第六冊第 5 單元核心）</div>
               <ul class="cs-ul">
                 <li><b>找基準量（當作 1）：</b>「是・佔・比・相當於」<b>後面</b>的那個量！</li>
-                <li><b>比值 ＝</b> 比較量 ÷ 基準量　｜　<b>比較量 ＝</b> 基準量 × 比值</li>
+                <li><b>比值 ＝</b> 比較量 ÷ 基準量　｜　<b>交換基準：</b>甲是乙的 k 倍 → 乙是甲的 ${frac('1', 'k')} 倍</li>
                 <li><b>兩量和 ＝</b> 基準量 × (1 ＋ 比值)　｜　<b>兩量差 ＝</b> 基準量 × |1 － 比值|</li>
                 <li><b>打折與加成：</b>75 折 ＝ × ${b('0.75', '10mm', q)}（省 25%）；加兩成 ＝ × ${b('1.2', '9mm', q)}；1 ppm ＝ 百萬分之一。</li>
               </ul>
@@ -1250,6 +1467,160 @@
                 <tr><td><b>濃度問題</b></td><td>濃度 ＝ ${frac('溶質（鹽・糖）', '溶液（鹽＋水）')} × 100%</td><td>加水稀釋時「${b('溶質', '10mm', q)}不變」；加鹽時分子分母都要加！</td></tr>
               </tbody>
             </table>
+          </div>
+          ${starHtml}
+        `;
+      },
+    },
+
+    // P9: 數感判別・位值・概數與平均
+    {
+      id: 'cs-p9',
+      no: 9,
+      title: '數感判別・位值・概數與平均',
+      subtitle: '兆至千分位・概數三法・乘除大小判別・三大餘數地雷・平均數',
+      themeColor: '#0891b2',
+      themeTint: '#ecfeff',
+      themeBorder: '#67e8f9',
+      render: ({ mode, showStars }) => {
+        const q = mode === 'quiz';
+        const pvSvg = svgPlaceValueChart();
+        const mdSvg = svgMulDivScale();
+
+        const starHtml = showStars ? `
+          <div class="cs-star-box">
+            <div class="cs-box-title">★ 私中・AMC 8 加權平均與目標反推</div>
+            <div class="cs-two-col-tight">
+              <div>
+                <p><b>① 加權平均（不同人數班級合併）：</b>總平均 ＝ ${b('總分和 ÷ 總人數', '24mm', q)}（絕不能把兩班平均直接相加 ÷ 2！）。</p>
+              </div>
+              <div>
+                <p><b>② 目標平均反推：</b>前 4 次平均 85 分，想讓 5 次平均變 88 分 → 第 5 次需 88 × 5 － 85 × 4 ＝ ${b('100', '9mm', q)} 分（或移補法 88 ＋ 3 × 4）。</p>
+              </div>
+            </div>
+          </div>` : '';
+
+        return `
+          <div class="cs-card">
+            <div class="cs-card-head">① 十進位位值系統總表（四位一節：個節・萬節・億節・兆 ＋ 小數位）</div>
+            ${pvSvg}
+            <div class="cs-inline-facts">
+              <span>相鄰兩位滿 ${b('10', '7mm', q)} 進 1；1 萬 ＝ 10000；1 億 ＝ 10000 萬；1 兆 ＝ ${b('10000', '11mm', q)} 億</span>
+              <span>｜</span>
+              <span>1 ＝ ${b('10', '7mm', q)} 個 0.1 ＝ 100 個 0.01 ＝ 1000 個 0.001</span>
+            </div>
+          </div>
+
+          <div class="cs-card">
+            <div class="cs-card-head">② 概數三法對照表（近似符號「 ≈ 」・看「指定位數的下一位」）</div>
+            <table class="cs-tbl cs-tbl-compact">
+              <thead><tr><th>方法</th><th>判斷規則</th><th>常見生活題型</th><th>例：取 23.462 到小數第 1 位</th></tr></thead>
+              <tbody>
+                <tr><td><b>四捨五入法</b></td><td>下一位 0～4 捨去，5～9 進 1</td><td>一般估算・除法求到第 2 位（要算到第 ${b('3', '7mm', q)} 位）</td><td class="c-center">看第 2 位「6」進位 → ${b('23.5', '11mm', q)}</td></tr>
+                <tr><td><b>無條件進入法</b></td><td>只要後面還有非 0 數字一律進 1</td><td>買東西帶錢・派車載人・裝箱至少需幾個</td><td class="c-center">後面有 62 → ${b('23.5', '11mm', q)}</td></tr>
+                <tr><td><b>無條件捨去法</b></td><td>指定位後數字全部直接變 0</td><td>商店特價去零頭・定額能買最多幾個</td><td class="c-center">後面全捨去 → ${b('23.4', '11mm', q)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="cs-card">
+            <div class="cs-card-head">③ 分數・小數「乘除大小」秒判圖（段考比較大小必考！）</div>
+            ${mdSvg}
+          </div>
+
+          <div class="cs-grid-2">
+            <div class="cs-trap-box">
+              <div class="cs-box-title">⚠️ 必死陷阱：三大「餘數」地雷區</div>
+              <ul class="cs-ul">
+                <li><b>① 整數消 0 除法：</b>6500 ÷ 400 ＝ 16 … <b>${b('100', '10mm', q)}</b>（消掉幾個 0，餘數就要補回幾個 0，不是餘 1！）。</li>
+                <li><b>② 小數除法餘數：</b>餘數的小數點一定要對齊<b>${b('原被除數', '15mm', q)}</b>的小數點位置！</li>
+                <li><b>③ 分數除法剩餘量：</b>如 2 公尺繩每 ${frac('3', '5')} 公尺剪一段，可剪 3 段剩「${frac('1', '3')} 段」＝ ${frac('1', '3')} × ${frac('3', '5')} ＝ ${b(frac('1', '5'), '9mm', q)} 公尺！</li>
+              </ul>
+            </div>
+
+            <div class="cs-card">
+              <div class="cs-card-head">④ 平均數核心（N-5-2 ・ R-5-1）</div>
+              <ul class="cs-ul">
+                <li><b>平均數 ＝</b> ${b('總和 ÷ 個數', '22mm', q)}　｜　<b>總和 ＝</b> 平均 × 個數</li>
+                <li><b>移多補少法：</b>把多的移給少的，基準線就是平均數。</li>
+                <li><b>奇數個連續整數：</b>平均剛好就是最中間那個數！</li>
+                <li><b>範圍鐵律：</b>平均數一定介於「最大值」與「最小值」之間，且會被極端值拉走。</li>
+              </ul>
+            </div>
+          </div>
+          ${starHtml}
+        `;
+      },
+    },
+
+    // P10: 統計圖表・圓形圖・計數與機率
+    {
+      id: 'cs-p10',
+      no: 10,
+      title: '統計圖表・圓形圖・計數與機率',
+      subtitle: '長條折線圓形圖・百分率換圓心角・加乘計數原理・可能性與排列組合',
+      themeColor: '#2563eb',
+      themeTint: '#eff6ff',
+      themeBorder: '#93c5fd',
+      render: ({ mode, showStars }) => {
+        const q = mode === 'quiz';
+        const statsSvg = svgStatsCharts();
+        const countSvg = svgCountingTree();
+
+        const pieRows = PIE_ANGLES.map(p => `
+          <div class="cs-chip-cell"><b>${p.pct}%</b> → ${[15, 25, 30].includes(p.pct) ? b(p.deg + '°', '9mm', q) : p.deg + '°'}</div>
+        `).join('');
+
+        const starHtml = showStars ? `
+          <div class="cs-star-box">
+            <div class="cs-box-title">★ 私中・AMC 8 排列組合與機率秒殺</div>
+            <div class="cs-two-col-tight">
+              <div>
+                <p><b>① 兩兩配對・握手公式（不計順序）：</b>n 人每兩人握手一次共 ${frac('n × (n － 1)', '2')} 次（例：6 人共 ${b('15', '8mm', q)} 次・10 人共 45 次）。</p>
+                <p><b>② 單淘汰賽總場數：</b>n 隊比出 1 冠軍 ＝ 淘汰 ${b('n － 1', '11mm', q)} 隊 → 固定打 (n － 1) 場！</p>
+              </div>
+              <div>
+                <p><b>③ 直線排隊（計順序）：</b>n 人排一列 ＝ n × (n－1) × … × 1（例：4 人排一列 ＝ 4×3×2×1 ＝ ${b('24', '8mm', q)} 種）。</p>
+                <p><b>④ 反面思考（至少一個）：</b>機率 ＝ 1 － (全部都沒發生)；事件發生數 ＝ 全部 － 都不合。</p>
+              </div>
+            </div>
+          </div>` : '';
+
+        return `
+          <div class="cs-card">
+            <div class="cs-card-head">① 三大統計圖對照與圓形圖換算（D-4-1 ・ D-5-1 ・ D-6-1）</div>
+            ${statsSvg}
+            <div class="cs-inline-facts">
+              <span><b>圓心角 ＝</b> 百分率 × ${b('360°', '10mm', q)}（即 部分數量 ÷ 總數量 × 360°）</span>
+              <span>｜</span>
+              <span><b>百格圓形圖：</b>1 格 ＝ 1% ＝ ${b('3.6°', '9mm', q)}</span>
+            </div>
+            <div class="cs-grid-7" style="margin-top:1.3mm;">${pieRows}</div>
+          </div>
+
+          <div class="cs-card">
+            <div class="cs-card-head">② 計數兩大原理（N-6-9 乘法原理 vs 加法原理・格子捷徑）</div>
+            ${countSvg}
+          </div>
+
+          <div class="cs-grid-2">
+            <div class="cs-card">
+              <div class="cs-card-head">③ 可能性與機率直覺（D-6-2）</div>
+              <ul class="cs-ul">
+                <li><b>機率 ＝</b> ${b(frac('有利結果數', '全部可能結果數'), '24mm', q)}（分數或百分率表示）。</li>
+                <li><b>範圍鐵律：</b>一定發生 ＝ ${b('1', '6mm', q)}（100%）；不可能發生 ＝ ${b('0', '6mm', q)}；所有機率都在 0～1 之間。</li>
+                <li><b>公平遊戲比較：</b>抽中機會比「<b>比例（分數）</b>」，不看誰紅球顆數多（如 10 顆紅球放在 100 顆中只有 10%，不如 3 顆放在 10 顆中的 30%！）。</li>
+              </ul>
+            </div>
+
+            <div class="cs-trap-box">
+              <div class="cs-box-title">⚠️ 必死陷阱區（統計與計數常見錯法）</div>
+              <ul class="cs-ul">
+                <li><b>折線圖「≈」省略符號：</b>縱軸縮掉一大段！絕對不可看長條或折線高度「看起來兩倍」就說數量是 2 倍，必看<b>刻度數值</b>！</li>
+                <li><b>圓形圖總和核對：</b>所有扇形百分率加起來必為 ${b('100%', '10mm', q)}、圓心角總和必為 <b>360°</b>（四捨五入有誤差時常調整最大項目）。</li>
+                <li><b>乘法 vs 加法誤用：</b>要「連續完成才算一次」用<b>乘</b>；「擇一就完成」用<b>加</b>！</li>
+              </ul>
+            </div>
           </div>
           ${starHtml}
         `;

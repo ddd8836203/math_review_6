@@ -1094,12 +1094,12 @@
           <div style="display: flex; gap: 14px; align-items: center;">
             <span style="font-size: 32px;">📚</span>
             <div>
-              <h3>國小 1～6 年級必背重點手冊（8 頁 A4 彩色速查／挖空自測）</h3>
-              <p>收錄 π 倍數、單位換算、25 質數、四邊形家族、正方體 11 展開圖與經典應用題模型，支援正面速查＋背面挖空雙面列印！</p>
+              <h3>國小 1～6 年級必背重點手冊（10 頁 A4 彩色速查／挖空自測）</h3>
+              <p>完整對齊 108 課綱！收錄 π 倍數、單位換算、25 質數、幾何家族、11 展開圖、位值概數、圓形圖與計數機率，支援雙面列印！</p>
             </div>
           </div>
           <button class="btn btn-cs-launch" id="btn-open-cheatsheet" type="button">
-            🖨️ 開啟重點手冊 (8頁)
+            🖨️ 開啟重點手冊 (10頁)
           </button>
         </aside>
 
@@ -2205,19 +2205,6 @@
 
           <div class="result-actions">
             <button class="btn btn-primary btn-lg" id="btn-restart-unit">再練一次</button>
-            <aside class="glass banner-cheatsheet" id="banner-cheatsheet-launch">
-          <div style="display: flex; gap: 14px; align-items: center;">
-            <span style="font-size: 32px;">📚</span>
-            <div>
-              <h3>國小 1～6 年級必背重點手冊（8 頁 A4 彩色速查／挖空自測）</h3>
-              <p>收錄 π 倍數、單位換算、25 質數、四邊形家族、正方體 11 展開圖與經典應用題模型，支援正面速查＋背面挖空雙面列印！</p>
-            </div>
-          </div>
-          <button class="btn btn-cs-launch" id="btn-open-cheatsheet" type="button">
-            🖨️ 開啟重點手冊 (8頁)
-          </button>
-        </aside>
-
         ${state.errorBook.length > 0 ? `<button class="btn btn-ghost btn-lg" id="btn-goto-errors">查看錯題本 (${state.errorBook.length})</button>` : ''}
             <button class="btn btn-ghost btn-lg" id="btn-res-home">返回首頁</button>
           </div>
@@ -2492,7 +2479,7 @@
       <div class="print-mode-tabs no-print">
         <div class="print-tab-group">
           <button type="button" class="print-tab-btn ${state.printTab === 'exam' ? 'active' : ''}" data-print-tab="exam">📝 A4 考卷出題</button>
-          <button type="button" class="print-tab-btn ${state.printTab === 'cheatsheet' ? 'active' : ''}" data-print-tab="cheatsheet">📚 國小 1～6 必背重點手冊 (8頁)</button>
+          <button type="button" class="print-tab-btn ${state.printTab === 'cheatsheet' ? 'active' : ''}" data-print-tab="cheatsheet">📚 國小 1～6 必背重點手冊 (10頁)</button>
         </div>
         <span class="print-tab-hint">${state.printTab === 'cheatsheet' ? '支援「完整速查 / 挖空自測 / 雙面配對印」與省墨黑白切換' : '支援單元與段考組卷、學生空白卷＋家長詳解卷'}</span>
       </div>
