@@ -449,11 +449,49 @@
     return { migratedCount, map };
   }
 
+  const ARENA_BATCH_IDS = ['課本原型題', '奧數天梯', '純腦力體操', '段考真題'];
+  const ARENA_BAND_IDS = ['basic', 'standard', 'challenge'];
+
+  function normalizeFilterSelection(raw, allowedIds, counts) {
+    const valid = Array.isArray(allowedIds) ? allowedIds : [];
+    const nonZero = counts ? valid.filter(id => (counts[id] || 0) > 0) : valid;
+    if (raw == null || raw === '' || raw === 'ALL') return ['ALL'];
+    const arr = Array.isArray(raw) ? raw : [raw];
+    if (arr.length === 0 || arr.includes('ALL')) return ['ALL'];
+    const rawSet = new Set(arr.map(v => String(v)));
+    const filtered = nonZero.filter(id => rawSet.has(id));
+    if (filtered.length === 0 || (nonZero.length > 0 && filtered.length >= nonZero.length)) {
+      return ['ALL'];
+    }
+    return filtered;
+  }
+
+  function toggleFilterSelection(current, clickedId, allowedIds, counts) {
+    if (!clickedId || clickedId === 'ALL') return ['ALL'];
+    const cur = normalizeFilterSelection(current, allowedIds, counts);
+    if (cur.includes('ALL')) {
+      return normalizeFilterSelection([clickedId], allowedIds, counts);
+    }
+    const next = cur.includes(clickedId)
+      ? cur.filter(id => id !== clickedId)
+      : [...cur, clickedId];
+    return normalizeFilterSelection(next, allowedIds, counts);
+  }
+
+  function isFilterItemActive(activeVal, id) {
+    if (Array.isArray(activeVal)) {
+      if (activeVal.length === 0 || activeVal.includes('ALL')) return id === 'ALL';
+      return id !== 'ALL' && activeVal.includes(id);
+    }
+    if (!activeVal || activeVal === 'ALL') return id === 'ALL';
+    return activeVal === id;
+  }
+
   /**
-   * 3 層級聯篩選：
+   * 3 層級聯篩選（支援題型與難度複選）：
    * L1: unit ('ALL' | 'ERROR_BOOK' | unitId | 'MIXED_ID_LIST')
-   * L2: batch ('ALL' | '課本原型題' | '奧數天梯' | '純腦力體操' | '段考真題') ＋ school ('ALL' | schoolName)
-   * L3: band ('ALL' | 'basic' | 'standard' | 'challenge')
+   * L2: batch ('ALL' | batchId | batchId[]) ＋ school ('ALL' | schoolName，僅過濾段考題，不誤殺其他複選題型)
+   * L3: band ('ALL' | bandId | bandId[])
    */
   function filterArenaPool(questionBank, stateObj, filter) {
     const f = filter || {};
@@ -488,22 +526,29 @@
       list = list.filter(q => errSet.has(q.id));
     }
 
-    // Layer 2: Batch & School
-    if (f.batch && f.batch !== 'ALL') {
-      list = list.filter(q => (q.batch || '課本原型題') === f.batch);
+    // Layer 2: Batch & School (anti-false-negative: school only filters exam questions)
+    const activeBatches = normalizeFilterSelection(f.batch, ARENA_BATCH_IDS);
+    const isAllBatch = activeBatches.includes('ALL');
+    if (!isAllBatch) {
+      list = list.filter(q => activeBatches.includes(q.batch || '課本原型題'));
     }
-    if ((f.unit === 'EXAM_MID1' || f.unit === 'EXAM_MID2' || f.batch === '段考真題') && f.school && f.school !== 'ALL') {
-      list = list.filter(q => q.school === f.school);
+    const hasExamScope = f.unit === 'EXAM_MID1' || f.unit === 'EXAM_MID2' || (!isAllBatch && activeBatches.includes('段考真題'));
+    if (hasExamScope && f.school && f.school !== 'ALL') {
+      list = list.filter(q => {
+        const isExamQ = (q.batch === '段考真題') || q.unitId === 'EXAM_MID1' || q.unitId === 'EXAM_MID2';
+        return isExamQ ? (q.school === f.school) : true;
+      });
     }
 
     // Layer 3: Difficulty Band (based on level 1..10)
-    if (f.band && f.band !== 'ALL') {
-      list = list.filter(q => getDifficultyBand(q) === f.band);
+    const activeBands = normalizeFilterSelection(f.band, ARENA_BAND_IDS);
+    if (!activeBands.includes('ALL')) {
+      list = list.filter(q => activeBands.includes(getDifficultyBand(q)));
     }
 
     // Order
-    if (f.sortOrder === 'ladder' || f.batch === '純腦力體操' || (list.length > 0 && list.every(q => q.unitId === 'U05'))) {
-      // Keep U05 manifest/ladder coherence if sorted by ladder
+    const isPureMental = activeBatches.length === 1 && activeBatches[0] === '純腦力體操';
+    if (f.sortOrder === 'ladder' || isPureMental || (list.length > 0 && list.every(q => q.unitId === 'U05'))) {
       if (f.sortOrder === 'ladder') {
         list.sort((a, b) => ((a.level || a.stars || 1) - (b.level || b.stars || 1)));
       }
@@ -513,7 +558,7 @@
   }
 
   /**
-   * 計算第 2 / 第 3 層各膠囊在目前上游篩選下的動態題數（確保永遠級聯、不出現幽靈選項）。
+   * 計算第 2 / 第 3 層各膠囊在目前上游篩選下的動態題數（確保永遠級聯、支援複選聯集）。
    */
   function getCascadeStats(questionBank, stateObj, filter) {
     const f = filter || {};
@@ -523,9 +568,8 @@
       explicitIds: f.explicitIds,
     });
 
-    const batches = ['課本原型題', '奧數天梯', '純腦力體操', '段考真題'];
     const batchCounts = { ALL: l1List.length };
-    for (const b of batches) {
+    for (const b of ARENA_BATCH_IDS) {
       batchCounts[b] = l1List.filter(q => (q.batch || '課本原型題') === b).length;
     }
 
@@ -781,7 +825,10 @@
       { id: 'challenge', label: '★★★ 挑戰 (L7~L10)' },
     ];
 
-    const showSchoolDropdown = (filter.unit === 'EXAM_MID1' || filter.unit === 'EXAM_MID2' || filter.batch === '段考真題')
+    const activeBatches = normalizeFilterSelection(filter.batch, ARENA_BATCH_IDS, cascade.batchCounts);
+    const activeBands = normalizeFilterSelection(filter.band, ARENA_BAND_IDS, cascade.bandCounts);
+
+    const showSchoolDropdown = (filter.unit === 'EXAM_MID1' || filter.unit === 'EXAM_MID2' || (!activeBatches.includes('ALL') && activeBatches.includes('段考真題')))
       && Array.isArray(examSchools) && examSchools.length > 1;
 
     const cascadeBarHtml = hideCascadeBar ? `
@@ -807,10 +854,11 @@
           <div class="arena-pill-scroll">
             ${batchDefs.map(b => {
               const cnt = cascade.batchCounts[b.id] || 0;
-              const active = filter.batch === b.id ? 'active' : '';
+              const isOn = isFilterItemActive(activeBatches, b.id);
+              const active = isOn ? 'active' : '';
               const disabled = b.id !== 'ALL' && cnt === 0 ? 'disabled' : '';
               return `
-                <button type="button" class="arena-pill ${active}" data-filter-batch="${escHtml(b.id)}" ${disabled}>
+                <button type="button" class="arena-pill ${active}" data-filter-batch="${escHtml(b.id)}" aria-pressed="${isOn ? 'true' : 'false'}" ${disabled}>
                   ${escHtml(b.label)} <small>(${cnt})</small>
                 </button>
               `;
@@ -828,10 +876,11 @@
           <div class="arena-pill-scroll">
             ${bandDefs.map(bd => {
               const cnt = cascade.bandCounts[bd.id] || 0;
-              const active = filter.band === bd.id ? 'active' : '';
+              const isOn = isFilterItemActive(activeBands, bd.id);
+              const active = isOn ? 'active' : '';
               const disabled = bd.id !== 'ALL' && cnt === 0 ? 'disabled' : '';
               return `
-                <button type="button" class="arena-pill ${active}" data-filter-band="${escHtml(bd.id)}" ${disabled}>
+                <button type="button" class="arena-pill ${active}" data-filter-band="${escHtml(bd.id)}" aria-pressed="${isOn ? 'true' : 'false'}" ${disabled}>
                   ${escHtml(bd.label)} <small>(${cnt})</small>
                 </button>
               `;
@@ -1161,6 +1210,7 @@
     const qrSvg = o.qrSvg || '';
     const hasErrorBook = !!o.hasErrorBook;
     const mainTitle = o.mainTitle || '翰林版國小六上數學 特訓測驗卷';
+    const filterSubtitle = o.filterSubtitle || '';
     const km = o.kidsMath || (typeof root !== 'undefined' && root.KidsMath) || null;
     const fmt = o.formatMathForKids || defaultFormatMathForKids;
     const isTeacher = printMode === 'teacher';
@@ -1255,12 +1305,14 @@
     }).join('');
 
     const badgeTitle = isTeacher ? `${mainTitle} 【🔑 家長詳解卷】` : mainTitle;
+    const defaultSub = isTeacher ? `教師與家長專用解答本 · 共 ${selectedQuestions.length} 題（含線段圖、直式步驟與盲點診斷）` : '得分：________　作答時間：___ 分 ___ 秒';
+    const subText = filterSubtitle ? `${filterSubtitle} ｜ ${defaultSub}` : defaultSub;
     return `
       <article class="paper ${isTeacher ? 'paper-teacher' : 'paper-student'}" data-print-mode="${printMode}">
         <header class="paper-head">
           <div>
             <h2>${escHtml(badgeTitle)}</h2>
-            <div class="sub">${isTeacher ? `教師與家長專用解答本 · 共 ${selectedQuestions.length} 題（含線段圖、直式步驟與盲點診斷）` : '得分：________　作答時間：___ 分 ___ 秒'}</div>
+            <div class="sub">${escHtml(subText)}</div>
             <div class="paper-fields">
               <span>班級：<i></i></span>
               <span>座號：<i></i></span>
@@ -1399,6 +1451,11 @@
   }
 
   const api = {
+    ARENA_BATCH_IDS,
+    ARENA_BAND_IDS,
+    normalizeFilterSelection,
+    toggleFilterSelection,
+    isFilterItemActive,
     TRAP_LABEL_MAP,
     getTrapLabel,
     matchesUnitFilter,
